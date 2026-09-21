@@ -389,13 +389,19 @@ class _ParticleImageTransitionState extends State<ParticleImageTransition>
     final shader = _shader;
     final snap = _newSnapshot;
 
-    // --- Animation phase: only the particle overlay is visible ---
-    // Both snapshots are already captured and baked into the shader textures,
-    // so neither the old nor the new live child is mounted here.
+    // --- Animation phase: the particle overlay covers the incoming child ---
+    // 动画期间仍然把新 child 挂载在覆盖层下面（Offstage：不绘制、不参与命中测试，
+    // 因此画面与原来完全一致）。这样新 child 的 element 与图片解码结果不会在动画
+    // 期间被卸载：否则动画结束时重建要重新解析图片（图片缓存若在卸载时被清理，
+    // 还会重新解码并闪一下占位图）。Offstage 的子树不会被 toImage 捕获，所以
+    // 快照必须在这之前完成——本分支只在两个快照都已就绪时才进入。
     if (_animating && shader != null && snap != null) {
       return Stack(
         clipBehavior: Clip.none,
         children: [
+          Offstage(
+            child: RepaintBoundary(key: _newCaptureKey, child: widget.child),
+          ),
           SizedBox(
             width: snap.width,
             height: snap.height,
@@ -495,7 +501,9 @@ class _ParticleImageTransitionState extends State<ParticleImageTransition>
     }
 
     // --- Idle ---
-    return RepaintBoundary(child: _currentChild);
+    // 沿用 [_newCaptureKey]：从动画/捕获阶段切回静止状态时，新 child 的 element
+    // 会被复用（GlobalKey 迁移），不会重建、不会重新解析图片
+    return RepaintBoundary(key: _newCaptureKey, child: _currentChild);
   }
 }
 
